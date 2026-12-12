@@ -1,0 +1,7 @@
+{
+  "app_name": "eval-notify",
+  "urgency": "normal",
+  "timeout_seconds": 8,
+  "fallback": "terminal",
+  "log_file": "~/.local/state/eval-notify/history.log"
+}
