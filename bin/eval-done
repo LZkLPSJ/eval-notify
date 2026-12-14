@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+ROOT_DIR=$(cd -- "$SCRIPT_DIR/.." && pwd)
+# shellcheck source=../lib/eval-notify.sh
+. "$ROOT_DIR/lib/eval-notify.sh"
+
+usage() {
+  cat <<'USAGE'
+Usage: eval-done [options]
+
+Options:
+  --status STATUS    success, failure, or cancelled (default: success)
+  --label TEXT       short name for the run (default: evaluation)
+  --config PATH      JSON config file
+  --quiet            write the history log without sending a notification
+  -h, --help         show this message
+USAGE
+}
+
+status="success"
+label="evaluation"
+config="$ROOT_DIR/config/eval-notify.json"
+quiet=0
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --status)
+      status="${2:-}"
+      shift 2
+      ;;
+    --label)
+      label="${2:-}"
+      shift 2
+      ;;
+    --config)
+      config="${2:-}"
+      shift 2
+      ;;
+    --quiet)
+      quiet=1
+      shift
+      ;;
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    *)
+      printf 'unknown option: %s\n' "$1" >&2
+      usage >&2
+      exit 2
+      ;;
+  esac
+done
+
+case "$status" in
+  success|failure|cancelled) ;;
+  *)
+    printf 'invalid status: %s\n' "$status" >&2
+    exit 2
+    ;;
+esac
+
+if [ -z "$label" ]; then
+  printf 'label must not be empty\n' >&2
+  exit 2
+fi
+
+if ! validate_config "$config"; then
+  exit 2
+fi
+
+app_name=$(config_get "$config" app_name)
+urgency=$(config_get "$config" urgency)
+timeout_seconds=$(config_get "$config" timeout_seconds)
+fallback=$(config_get "$config" fallback)
+log_file=$(expand_home "$(config_get "$config" log_file)")
+
+if [ "$status" = "failure" ] && [ "$urgency" = "normal" ]; then
+  urgency="critical"
+fi
+
+title=$(format_title "$label")
+body=$(format_body "$label" "$status")
+log_event "$log_file" "$status" "$label" "$body"
+
+if [ "$quiet" -eq 0 ]; then
+  emit_notification "$title" "$body" "$app_name" "$urgency" "$timeout_seconds" "$fallback"
+fi
